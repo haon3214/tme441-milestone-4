@@ -1,8 +1,56 @@
-/* camera.ino/* camera.ino
+/* camera.ino
 *  Functions for communicating with the HuskyLens camera
 *
 *  @author Matthew Ford
 */
+
+/**
+ * Initialize the HuskyLens and select April-tag recognition mode.
+ *
+ * @return True if the camera responds and tag recognition mode is selected.
+ */
+bool initCamera() {
+  Wire.begin();
+
+  if (!cam.begin(Wire)) {
+    return false;
+  }
+
+  return cam.writeAlgorithm(ALGORITHM_TAG_RECOGNITION);
+}
+
+/**
+ * Request one HuskyLens frame and print every detected April tag.
+ */
+void printDetectedTags() {
+  if (!cam.request()) {
+    Serial.println("Could not request a HuskyLens frame.");
+    return;
+  }
+
+  bool tagFound = false;
+
+  while (cam.available()) {
+    HUSKYLENSResult result = cam.read();
+
+    if (result.command == COMMAND_RETURN_BLOCK) {
+      tagFound = true;
+      Serial.print("Tag ID=");
+      Serial.print(result.ID);
+      Serial.print(", x=");
+      Serial.print(result.xCenter);
+      Serial.print(", y=");
+      Serial.print(result.yCenter);
+      Serial.print(", height=");
+      Serial.println(result.height);
+    }
+  }
+
+  if (!tagFound) {
+    Serial.println("No April tags detected.");
+  }
+}
+
 
 /* A struct is a C++ data type that groups related variables together.
 *  Here, TagPose represents the status, range, and heading of a detected tag.
