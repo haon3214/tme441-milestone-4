@@ -1,5 +1,5 @@
 /* TME 441
- * Milestone 3 - Object manipulation
+ * Milestone 4 - Play pen tidying
  *
  * This template includes example code to test your stepper and servo motors.
  * Once you are done testing, you should create your own Arduino sketch and
@@ -12,6 +12,7 @@
 #include <Stepper.h>
 #include <Servo.h>
 #include <Encoder.h>
+#include <Wire.h>
 #include "motor_control.h"
 #include "HUSKYLENS.h"
 
@@ -32,6 +33,13 @@ int main() {
   initMotors();
   Serial.begin(115200);
   delay(2000);
+
+  if (!initCamera()) {
+    Serial.println("HuskyLens initialization failed.");
+  } else {
+    Serial.println("HuskyLens initialized in tag recognition mode.");
+    printDetectedTags();
+  }
 
   svm.attach(52, 500, 2500);
   // svm2.attach(53, 500, 2500);
