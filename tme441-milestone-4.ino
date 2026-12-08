@@ -31,28 +31,54 @@ int main() {
   init();
   initMotors();
   Serial.begin(115200);
+  Serial3.begin(9600);  // HuskyLens
   delay(2000);
-  svm.attach(52, 500, 2500);
- delay(500);
-initOdometry(); // Initilize current POS at (0,0)
+    Serial3.begin(9600);
+  delay(2000);
 
-const int tags[] = {5, 6, 7, 8, 9, 10, 11, 12 };
-const int num_tags = sizeof(tags) / sizeof(tags[0]);
-
-//Drive to tag calls point to tag which spinns robot 
-  for (int i = 0; i < num_tags; i++) {
-    int result = 0;
-    while (result != 1) {  // Retry a tag until it is reached
-      delay(1000);
-
-
-      Serial.print("Navigating to tag: ");
-      Serial.println(tags[i]);
-
-
-      result = driveToTag(tags[i]);
-    }
+  if (!cam.begin(Serial3)) {
+    Serial.println("HuskyLens connection failed");
+    while (true) {}
   }
+
+  Serial.println("HuskyLens connected");
+  cam.writeAlgorithm(ALGORITHM_TAG_RECOGNITION);
+  delay(1000);
+
+  svm.attach(52, 500, 2500);
+  delay(500);
+  cam.writeAlgorithm(ALGORITHM_TAG_RECOGNITION);
+  delay(1000);
+
+//Function that drives to a given (x,y) position using obtomotry in driving.ino
+initOdometry();
+driveToXY(75, 75);   // Forward about 50 cm
+delay(1000);
+driveToXY(0, 0);  // Left about 90 degrees, then forward about 50 cm
+while (true) {}  // Drive to (75, 75) cm
+
+//   while (true) {
+//     delay(1000);
+//   }
+// }
+// const int tags[] = {5, 6, 7, 8, 9, 10, 11, 12 };
+// const int num_tags = sizeof(tags) / sizeof(tags[0]);
+
+// //Drive to tag calls point to tag which spinns robot 
+//   for (int i = 0; i < num_tags; i++) {
+//     int result = 0;
+//     while (result != 1) {  // Retry a tag until it is reached
+//       delay(1000);
+
+
+//       Serial.print("Navigating to tag: ");
+//       Serial.println(tags[i]);
+
+
+//       result = driveToTag(tags[i]);
+//     }
+//   }
+//Drive to a given x and y position AI Generated function
 
 //   driveFunction();          // Drive to the block
 //   servoLift(restAngle);

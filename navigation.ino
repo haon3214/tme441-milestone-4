@@ -24,9 +24,10 @@ int driveToTag(int tag_id) {
 
   // Check range to tag
   range = rangeToTag(tag_id);
-
-  // Drive to tag, stopping 10 cm short
-  driveDistance(range - 10);
+  Serial.print("range is ");
+  Serial.println(range);
+  // Drive to tag
+  driveDistance(range);
   // driveWithCorrection(tag_id);  //AI function listed at bottom
   return 1;
 }

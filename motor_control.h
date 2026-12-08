@@ -1,11 +1,25 @@
-/* Motor Control Library
-*  Utilities for configuring and controlling DC motors.
-*
-*  @author Matthew Ford
-*  @version 2024.1
-*/
+#ifndef MOTOR_CONTROL_H
+#define MOTOR_CONTROL_H
 
-// Define motor control pins
+#include <Arduino.h>
+#include <Encoder.h>
+
+struct RobotPose {
+  float x;      // Position [cm]
+  float y;      // Position [cm]
+  float theta;  // Heading [rad], positive counterclockwise
+  float s;      // Signed distance traveled [cm]
+};
+
+RobotPose robot_pose = {0, 0, 0, 0};
+
+const float TRACK_WIDTH_CM = 16.9;
+const float WHEEL_DIAMETER_CM = 8.0;
+const float MOTOR_CPR = 48.0;
+const float GEAR_RATIO = 34.01;
+const float TICKS_PER_CM =
+    (MOTOR_CPR * GEAR_RATIO) / (PI * WHEEL_DIAMETER_CM);
+
 #define RMOTOR 0
 #define RMOTOR_DIR_A 11
 #define RMOTOR_DIR_B 12
@@ -16,30 +30,31 @@
 #define LMOTOR_DIR_B 8
 #define LMOTOR_SPD 9
 
-// Define PID options
-#define PID_INT 20       // PID update interval [ms]
-#define PID_REP_INT 250  // PID report interval [ms]
+const unsigned long PID_INT = 20;
+const unsigned long PID_REP_INT = 250;
 
-/* Global variables for PID motor control. You will need to tune these
-*  parameters for your own robot. */
-const float K_P = .2;     // Proportional gain
-const float K_I = 0.005;  // Integral gain
-const float K_D = 0.0;    // Derivative gain (damping)
+const float K_P = 0.2;
+const float K_I = 0.005;
+const float K_D = 0.0;
+const long max_err_i = 255 / K_I;
 
-long last_enc_l = 0;  // Last encoder position [steps]
+// Encoder pin order from your latest sketch.
+Encoder enc_l(2, 3);
+Encoder enc_r(18, 19);
+
+long last_enc_l = 0;
 long last_enc_r = 0;
-long last_pid_time = 0;  // Time of last control loop update [microsecs]
-long last_pid_rep_time = 0;
-long err_int_l = 0;  // Error integrals
+unsigned long last_pid_time = 0;
+unsigned long last_pid_rep_time = 0;
+long err_int_l = 0;
 long err_int_r = 0;
-long last_speed_l = 0;  // Previous measured speed [steps/sec]
+long last_speed_l = 0;
 long last_speed_r = 0;
 
-// Attach encoders
-Encoder enc_r(18, 19);  // Change pin numbers to match your own circuit
-Encoder enc_l(2, 3);
+// Separate encoder baselines keep PID resets from discarding pose updates.
+long odo_last_l = 0;
+long odo_last_r = 0;
 
-// Initialize motors
 void initMotors() {
   pinMode(LMOTOR_DIR_A, OUTPUT);
   pinMode(LMOTOR_DIR_B, OUTPUT);
@@ -50,27 +65,18 @@ void initMotors() {
   pinMode(RMOTOR_SPD, OUTPUT);
 }
 
-/* Turn motor on at desired speed
-*
-*  @param motor Which motor to turn on (LMOTOR or RMOTOR).
-*  @param speed Desired speed, -255 to 255. Negative = backwards.
-*/
 void motorOn(int motor, int speed) {
   if (motor == LMOTOR) {
-    digitalWrite(LMOTOR_DIR_A, (speed > 0));
-    digitalWrite(LMOTOR_DIR_B, !(speed > 0));
+    digitalWrite(LMOTOR_DIR_A, speed > 0);
+    digitalWrite(LMOTOR_DIR_B, speed <= 0);
     analogWrite(LMOTOR_SPD, abs(speed));
   } else if (motor == RMOTOR) {
-    digitalWrite(RMOTOR_DIR_A, (speed > 0));
-    digitalWrite(RMOTOR_DIR_B, !(speed > 0));
+    digitalWrite(RMOTOR_DIR_A, speed > 0);
+    digitalWrite(RMOTOR_DIR_B, speed <= 0);
     analogWrite(RMOTOR_SPD, abs(speed));
   }
 }
 
-/* Stop motor FAST (electronic braking)
-*
-*  @ param motor Which motor to turn on (LMOTOR or RMOTOR).
-*/
 void motorHalt(int motor) {
   if (motor == LMOTOR) {
     digitalWrite(LMOTOR_DIR_A, LOW);
@@ -83,78 +89,6 @@ void motorHalt(int motor) {
   }
 }
 
-/* Update motor voltages using feedback control
-*
-*  This function should be called repeatedly in a fast loop to update
-*  the control signals. The PID update interval can be adjusted by
-*  changing the constant PID_INT.
-*
-*  @param speed_l Desired speed of left motor [ticks/second].
-*  @param speed_r ...              right motor.
-*  @param report Print data to Serial Monitor periodically.
-*/
-void updatePID(long speed_l, long speed_r, bool report) {
-
-  long curr_time = millis();  // Get current clock time
-  long dt = curr_time - last_pid_time;
-
-  if (dt >= PID_INT) {
-    // Calculate motor speeds
-    long curr_enc_l = enc_l.read();
-    long curr_enc_r = enc_r.read();
-
-    long speed_meas_l = (1000 * (curr_enc_l - last_enc_l)) / dt;
-    long speed_meas_r = (1000 * (curr_enc_r - last_enc_r)) / dt;
-
-    // Calculate error signals
-    long err_l = speed_l - speed_meas_l;
-    long err_r = speed_r - speed_meas_r;
-
-    // Update error integrals, with anti-windup correction.
-    err_int_l = err_int_l + err_l * dt;
-    err_int_r = err_int_r + err_r * dt;
-
-    // Calculate control signals
-    int u_P_l = K_P * err_l;
-    int u_P_r = K_P * err_r;
-    int u_I_l = K_I * err_int_l;
-    int u_I_r = K_I * err_int_r;
-    int u_D_l = K_D * ((speed_meas_l - last_speed_l) / dt);
-    int u_D_r = K_D * ((speed_meas_r - last_speed_r) / dt);
-
-    int u_l = constrain(int(u_P_l + u_I_l + u_D_l), -255, 255);
-    int u_r = constrain(int(u_P_r + u_I_r + u_D_r), -255, 255);
-
-    // Update "memory" variables
-    last_enc_l = curr_enc_l;
-    last_enc_r = curr_enc_r;
-    last_pid_time = curr_time;
-    last_speed_l = speed_meas_l;
-    last_speed_r = speed_meas_r;
-
-    // Set motor speeds
-    motorOn(LMOTOR, u_l);
-    motorOn(RMOTOR, u_r);
-
-    // Report values to Serial Monitor
-    if (report && (curr_time - last_pid_rep_time) > PID_REP_INT) {
-      // Serial.print("time:");
-      // Serial.print(curr_time);
-      // Serial.print(", v_meas_l:");
-      // Serial.print(speed_meas_l);
-      // Serial.print(", v_meas_r:");
-      // Serial.print(speed_meas_r);
-      // Serial.print(", voltage_l:");
-      // Serial.print(u_l);
-      // Serial.print(", voltage_r:");
-      // Serial.println(u_r);
-
-      last_pid_rep_time = curr_time;
-    }
-  }
-}
-
-// Reset PID "memory" terms
 void resetPID() {
   last_speed_l = 0;
   last_speed_r = 0;
@@ -164,3 +98,91 @@ void resetPID() {
   last_enc_r = enc_r.read();
   last_pid_time = millis();
 }
+
+void initOdometry() {
+  robot_pose = {0, 0, 0, 0};
+  odo_last_l = enc_l.read();
+  odo_last_r = enc_r.read();
+  resetPID();
+}
+
+void updateOdometry(long current_l, long current_r) {
+  float left_cm = (current_l - odo_last_l) / TICKS_PER_CM;
+  float right_cm = (current_r - odo_last_r) / TICKS_PER_CM;
+  odo_last_l = current_l;
+  odo_last_r = current_r;
+
+  float distance_cm = (left_cm + right_cm) / 2.0f;
+  float delta_theta = (right_cm - left_cm) / TRACK_WIDTH_CM;
+  float midpoint_theta = robot_pose.theta + delta_theta / 2.0f;
+
+  robot_pose.x += distance_cm * cos(midpoint_theta);
+  robot_pose.y += distance_cm * sin(midpoint_theta);
+  robot_pose.theta += delta_theta;
+  robot_pose.s += distance_cm;
+}
+
+void updateOdometry() {
+  updateOdometry(enc_l.read(), enc_r.read());
+}
+
+void updatePID(long speed_l, long speed_r, bool report) {
+  unsigned long now = millis();
+  unsigned long elapsed_ms = now - last_pid_time;
+  if (elapsed_ms < PID_INT) {
+    return;
+  }
+
+  long dt = elapsed_ms;
+  long current_l = enc_l.read();
+  long current_r = enc_r.read();
+
+  long measured_l = (1000L * (current_l - last_enc_l)) / dt;
+  long measured_r = (1000L * (current_r - last_enc_r)) / dt;
+  long error_l = speed_l - measured_l;
+  long error_r = speed_r - measured_r;
+
+  err_int_l = constrain(err_int_l + error_l * dt, -max_err_i, max_err_i);
+  err_int_r = constrain(err_int_r + error_r * dt, -max_err_i, max_err_i);
+
+  float output_l = K_P * error_l + K_I * err_int_l
+                 + K_D * (measured_l - last_speed_l) / dt;
+  float output_r = K_P * error_r + K_I * err_int_r
+                 + K_D * (measured_r - last_speed_r) / dt;
+
+  int pwm_l = constrain(output_l, -255.0f, 255.0f);
+  int pwm_r = constrain(output_r, -255.0f, 255.0f);
+
+  updateOdometry(current_l, current_r);
+
+  last_enc_l = current_l;
+  last_enc_r = current_r;
+  last_pid_time = now;
+  last_speed_l = measured_l;
+  last_speed_r = measured_r;
+
+  motorOn(LMOTOR, pwm_l);
+  motorOn(RMOTOR, pwm_r);
+
+  if (report && now - last_pid_rep_time >= PID_REP_INT) {
+    Serial.print("time:");
+    Serial.print(now);
+    Serial.print(", v_meas_l:");
+    Serial.print(measured_l);
+    Serial.print(", v_meas_r:");
+    Serial.print(measured_r);
+    Serial.print(", voltage_l:");
+    Serial.print(pwm_l);
+    Serial.print(", voltage_r:");
+    Serial.println(pwm_r);
+    Serial.print(", position: x=");
+    Serial.print(robot_pose.x);
+    Serial.print(", y=");
+    Serial.print(robot_pose.y);
+    Serial.print(", theta=");
+    Serial.println(robot_pose.theta);
+    last_pid_rep_time = now;
+  }
+}
+
+#endif

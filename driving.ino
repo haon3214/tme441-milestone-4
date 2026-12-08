@@ -1,12 +1,5 @@
-//when calling put in cm we want in function
-const float TRACK_WIDTH_CM = 16.9;
-const float WHEEL_DIAMETER_CM = 8.0;
-const float MOTOR_CPR = 48.0;
-const float GEAR_RATIO = 34.01;
 
-// Encoder ticks per centimeter of wheel travel
-const float TICKS_PER_CM =
-  (MOTOR_CPR * GEAR_RATIO) / (PI * WHEEL_DIAMETER_CM);
+
 
 void driveDistance(float distanceCm) {
   long target = lround(distanceCm * TICKS_PER_CM);
@@ -50,7 +43,6 @@ void driveDistance(float distanceCm) {
 
 
   while (true) {
-    updateOdometry();  // Keep (x, y, theta) current
     // Average encoder movement from the starting position
     long moved = abs(
       ((enc_l.read() + enc_r.read()) - sumStart) / 2);
@@ -144,9 +136,6 @@ void driveDistance(float distanceCm) {
   resetPID();
 }
 
-
-
-
 /* Rotate the robot by a specified angle.
  *
  * Positive angle = counterclockwise
@@ -187,7 +176,6 @@ void rotateCCW(int angle_deg) {
 
 
   while (true) {
-    updateOdometry();  // Keep (x, y, theta) current
     // Average distance traveled by the two wheels
     long moved = (abs(enc_l.read() - startL) + abs(enc_r.read() - startR)) / 2;
 
@@ -250,6 +238,7 @@ void rotateCCW(int angle_deg) {
   motorHalt(RMOTOR);
   resetPID();
 }
+
 //Constant driving mode for comparision
 void driveConstant(float distanceCm) {
   long target = lround(distanceCm * TICKS_PER_CM);
@@ -287,7 +276,6 @@ void driveConstant(float distanceCm) {
 
 
   while (true) {
-    updateOdometry();  // Keep (x, y, theta) current
     long moved = abs(
       ((enc_l.read() + enc_r.read()) - sumStart) / 2);
 
@@ -335,67 +323,43 @@ void driveConstant(float distanceCm) {
   resetPID();
 }
 
+// AI Generated function to drive to a given (x,y) position using odometry
 
+void driveToXY(float x, float y) {
 
-/* ======================================================================
-*  DEAD RECKONING (odometry) + RETURN HOME
-*
-*  Tracks the robot's position (x, y) and heading (theta) from the wheel
-*  encoders. (0, 0) is where the robot starts, +x is the direction it
-*  starts facing, +y is to its left, and theta is counterclockwise
-*  positive in radians.
-*
-*  Each update:
-*    ds     = (dL + dR) / 2               distance the center moved [cm]
-*    dtheta = (dR - dL) / TRACK_WIDTH     change in heading [rad]
-*    theta += dtheta
-*    x     += ds * cos(theta)
-*    y     += ds * sin(theta)
-*
-*  updateOdometry() is called at the top of every driving loop (here and
-*  in pointToTag() in navigation.ino).
-* ====================================================================== */
+  if (x < 0 || x > 150 || y < 0 || y > 150) {
+    Serial.println("Waypoint outside the 150 x 150 cm square");
+    return;
+  }
+printPose();
+  float dx = x - robot_pose.x;
+  float dy = y - robot_pose.y;
+  float distance = sqrt(dx * dx + dy * dy);
 
-float pose_x = 0, pose_y = 0, pose_theta = 0;  // [cm], [cm], [rad]
-long odo_last_l = 0, odo_last_r = 0;           // encoder counts at last update
+  if (distance < 1.0f) {
+    return;
+  }
 
-// Keep an angle between -pi and +pi
-float wrapAngle(float a) {
-  while (a > PI) a -= TWO_PI;
-  while (a < -PI) a += TWO_PI;
-  return a;
+  float turn = atan2(dy, dx) - robot_pose.theta;
+  while (turn > PI) turn -= TWO_PI;
+  while (turn < -PI) turn += TWO_PI;
+printPose();
+  Serial.print("Rotating ");
+  Serial.print(degrees(turn));
+  Serial.println(" degrees");
+  rotateCCW(round(degrees(turn)));
+
+  driveDistance(distance);
+  delay(500);
+printPose();
 }
 
-// Make the robot's current spot the origin (0, 0), facing 0
-void initOdometry() {
-  odo_last_l = enc_l.read();
-  odo_last_r = enc_r.read();
-  pose_x = pose_y = pose_theta = 0;
-}
-
-// Add the wheel motion since the last call to the position estimate
-void updateOdometry() {
-  long l = enc_l.read(), r = enc_r.read();
-  float dL = (l - odo_last_l) / TICKS_PER_CM;
-  float dR = (r - odo_last_r) / TICKS_PER_CM;
-  odo_last_l = l;
-  odo_last_r = r;
-
-  float ds = (dL + dR) / 2;
-  pose_theta = wrapAngle(pose_theta + (dR - dL) / TRACK_WIDTH_CM);
-  pose_x += ds * cos(pose_theta);
-  pose_y += ds * sin(pose_theta);
-}
-
-// Turn toward the start, drive straight to it, then face the start direction
-void returnHome() {
-  updateOdometry();
-  float turn = wrapAngle(atan2(-pose_y, -pose_x) - pose_theta);
-  rotateCCW(round(degrees(turn)));  // face the start point
-
-  updateOdometry();
-  driveDistance(hypot(pose_x, pose_y));  // drive straight to it
-
-  updateOdometry();
-  rotateCCW(round(degrees(-pose_theta)));  // face the original direction
+// Print current pose to the serial monitor
+void printPose() {
+  Serial.print("x: ");
+  Serial.print(robot_pose.x);
+  Serial.print(", y: ");
+  Serial.print(robot_pose.y);
+  Serial.print(", theta: ");
+  Serial.println(degrees(robot_pose.theta));
 }
