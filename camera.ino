@@ -72,7 +72,7 @@ int rangeToTag(int tag_id) {
   while (cam.available()) {
     result = cam.read();  // Check next available block
     if (result.ID == tag_id) {
-      return 3851.0 / result.height - 15.7;  // Based on experimental data
+      return (1615 / result.height) - 5.39;  // Based on experimental data
     }
   }
 
@@ -93,7 +93,7 @@ TagPose rangeAndHeadingToTag(int tag_id) {
 
     if (result.ID == tag_id && result.height > 0) {
       pose.status = 1;
-      pose.range = 3851.0 / result.height - 15.7;     //new experimetnal data
+      pose.range = (1615 / result.height) - 5.39;     //adjusted to 1508 using (Hnew/Hold)
       pose.heading = (160 - result.xCenter) * 0.136;  // adjusted from .18 to .136 deg per pixle
       Serial.print("Range: ");
       Serial.print(pose.range);

@@ -18,8 +18,8 @@
 HUSKYLENS cam;
 
 const int restAngle = 125;   // Bigger numbers lower the lift
-const int liftAngle = 35;    // Smaller numbers raise the lift
-const float rotations = 2.35;
+const int liftAngle = 25;    // Smaller numbers raise the lift
+const float rotations = 3.3; //3
 
 volatile bool swPressed = false;
 
@@ -50,43 +50,42 @@ int main() {
   cam.writeAlgorithm(ALGORITHM_TAG_RECOGNITION);
   delay(1000);
 
-//Function that drives to a given (x,y) position using obtomotry in driving.ino
 initOdometry();
-driveToXY(75, 75);   // Forward about 50 cm
-delay(1000);
-driveToXY(0, 0);  // Left about 90 degrees, then forward about 50 cm
-while (true) {}  // Drive to (75, 75) cm
 
-//   while (true) {
-//     delay(1000);
-//   }
-// }
-// const int tags[] = {5, 6, 7, 8, 9, 10, 11, 12 };
-// const int num_tags = sizeof(tags) / sizeof(tags[0]);
+//Drives to middle while looking for a tagged cube of any number
+int tagID = 9; //initilize to 0 then assing later
+int waypoint = 0; // starts at (0,0)
 
-// //Drive to tag calls point to tag which spinns robot 
-//   for (int i = 0; i < num_tags; i++) {
-//     int result = 0;
-//     while (result != 1) {  // Retry a tag until it is reached
-//       delay(1000);
+while (waypoint < 145 && cam.request() && !cam.available()) {
+  waypoint += 15;
+  delay(500);
+  driveToXY(waypoint, waypoint);
+}
+ //drive using husky lens to stop 40 cm from block in navigation.ino
+if (driveToTag(tagID) == 1) {
+  Serial.println("Tag found, driving to block");
+  delay(500);
+  Serial.println("Driving to block using ultrasonic");
+  driveUltrasonic(); //drive to block using ultrasonic in liftgrab.ino
+  delay(500);
+  Serial.println("ultra done");
+}
+pickupBlock(); //pickup block using liftgrab.ino
+driveToXY(75, 5); //drive back to start using odometry in driving.ino
+dropBlock(); //drop block using liftgrab.ino
 
+}
 
-//       Serial.print("Navigating to tag: ");
-//       Serial.println(tags[i]);
-
-
-//       result = driveToTag(tags[i]);
-//     }
-//   }
-//Drive to a given x and y position AI Generated function
-
-//   driveFunction();          // Drive to the block
-//   servoLift(restAngle);
-//   stepperMove(-rotations);  // Clamp the block
-//   delay(500);
-//   servoLift(liftAngle);     // Lift the block
-//   delay(500);
-//   driveDistance(20);        // Drive to the drop-off location
-//   stepperMove(rotations);   // Release the block
-//   servoLift(restAngle);     // Lower the lift
+//function to lift and grab a block using the stepper and servo motors
+void pickupBlock() {
+  servoLift(restAngle);
+  stepperMove(-rotations);  // Clamp the block
+  delay(500);
+  servoLift(liftAngle);     // Lift the block
+  delay(500);
+}
+void dropBlock() {
+  stepperMove(rotations);   // Release the block
+  delay(500);
+  servoLift(restAngle);     // Lower the lift
 }

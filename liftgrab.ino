@@ -1,12 +1,14 @@
+
+
 //Drive function that navigates the robot 
-void driveFunction() {
+void driveUltrasonic() {
   Serial.println("Measuring distance");
 
   float distance = rangeToFind();
 
   Serial.println(distance);
 
-  driveDistance(distance);
+  driveDistance(distance - 6); //drives and hits block
 
   Serial.println("Drive complete");
 

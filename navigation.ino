@@ -26,10 +26,16 @@ int driveToTag(int tag_id) {
   range = rangeToTag(tag_id);
   Serial.print("range is ");
   Serial.println(range);
-  // Drive to tag
-  driveDistance(range);
+  // AI generated Code to drive to a tag using the range from the camera, handles distance issues
+  if (range < 0) {
+  return range;  // Pass the camera error back to main()
+}
+
+if (range > 40) {
+  driveDistance(range - 40);
+}
   // driveWithCorrection(tag_id);  //AI function listed at bottom
-  return 1;
+  return 1; //tag found
 }
 
 /* Rotate robot to point to the specified April tag
