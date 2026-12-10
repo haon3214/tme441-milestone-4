@@ -56,10 +56,38 @@ initOdometry();
 int tagID = 9; //initilize to 0 then assing later
 int waypoint = 0; // starts at (0,0)
 
-while (waypoint < 145 && cam.request() && !cam.available()) {
-  waypoint += 15;
+
+//AI Gen code that drives corner to corner
+bool visitedBottomRight = false;
+bool visitedTopLeft = false;
+
+while (true) {
+  if (!cam.request()) {
+    delay(100);
+    continue;  // Retry if the camera request fails
+  }
+
+  if (cam.available()) {
+    break;
+  }
+
+  if (waypoint < 115) {
+    waypoint = min(waypoint + 15, 115);
+    driveToXY(waypoint, waypoint);  // Diagonal to (115, 115)
+  } else if (!visitedBottomRight) {
+    driveToXY(115, 25);
+    visitedBottomRight = true;
+  } else if (!visitedTopLeft) {
+    driveToXY(25, 115);
+    visitedTopLeft = true;
+  } else {
+    driveToXY(0, 0);
+    waypoint = 0;
+    visitedBottomRight = false;
+    visitedTopLeft = false;
+  }
+
   delay(500);
-  driveToXY(waypoint, waypoint);
 }
  //drive using husky lens to stop 40 cm from block in navigation.ino
 if (driveToTag(tagID) == 1) {
@@ -73,7 +101,6 @@ if (driveToTag(tagID) == 1) {
 pickupBlock(); //pickup block using liftgrab.ino
 driveToXY(75, 5); //drive back to start using odometry in driving.ino
 dropBlock(); //drop block using liftgrab.ino
-
 }
 
 //function to lift and grab a block using the stepper and servo motors
