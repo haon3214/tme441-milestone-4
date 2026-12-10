@@ -22,6 +22,7 @@ const int liftAngle = 25;    // Smaller numbers raise the lift
 const float rotations = 3.3; //3
 
 volatile bool swPressed = false;
+extern int numRemoved;  // Defined in blocks.ino (count of blocks removed)
 
 Stepper stm(2048, 22, 26, 24, 28);
 Servo svm;
@@ -52,29 +53,40 @@ int main() {
 
 initOdometry();
 
-//Drives to middle while looking for a tagged cube of any number
-int tagID = 9; //initilize to 0 then assing later
 int waypoint = 0; // starts at (0,0)
 
-while (waypoint < 145 && cam.request() && !cam.available()) {
-  waypoint += 15;
-  delay(500);
-  driveToXY(waypoint, waypoint);
-}
- //drive using husky lens to stop 40 cm from block in navigation.ino
-if (driveToTag(tagID) == 1) {
-  Serial.println("Tag found, driving to block");
-  delay(500);
-  Serial.println("Driving to block using ultrasonic");
-  driveUltrasonic(); //drive to block using ultrasonic in liftgrab.ino
-  delay(500);
-  Serial.println("ultra done");
-}
-pickupBlock(); //pickup block using liftgrab.ino
-driveToXY(75, 5); //drive back to start using odometry in driving.ino
-dropBlock(); //drop block using liftgrab.ino
+//AI Gen code that drives corner to corner
+bool visitedBottomRight = false;
+bool visitedTopLeft = false;
 
+while (true) {
+  // Block identify: grab any block we haven't removed yet (blocks.ino)
+  int id = newTagInView();
+  if (id > 0) {
+    collectBlock(id);  // drive to it, pick up, drop off, remember it
+    if (numRemoved >= 4) break;  // Max 4 blocks, so we're done
+    continue;          // look again before moving on
+  }
+
+  if (waypoint < 115) {
+    waypoint = min(waypoint + 15, 115);
+    driveToXY(waypoint, waypoint);  // Diagonal to (115, 115)
+  } else if (!visitedBottomRight) {
+    driveToXY(135, 0);
+    visitedBottomRight = true;
+  } else if (!visitedTopLeft) {
+    driveToXY(0, 115);
+    visitedTopLeft = true;
+  } else {
+    break;  // Whole route done with no new blocks: pen is clear
+  }
+
+  delay(500);
 }
+
+returnHome();  // Back to (0, 0) facing the start heading (blocks.ino)
+while (true) {}
+}  // end of main
 
 //function to lift and grab a block using the stepper and servo motors
 void pickupBlock() {
