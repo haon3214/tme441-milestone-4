@@ -4,24 +4,19 @@
 void driveDistance(float distanceCm) {
   long target = lround(distanceCm * TICKS_PER_CM);
 
-
   if (target == 0) {
     return;
   }
 
-
   long targetTicks = abs(target);
   long sumStart = enc_l.read() + enc_r.read();
 
-
   // Desired speeds in encoder ticks per second
   const long minSpeed = 500;
-  const long maxSpeed = 1250;
-
+  const long maxSpeed = 1500;
 
   // Each ramp covers 20% of the total distance
   long rampTicks = targetTicks / 5;
-
 
   // Prevent a zero-width ramp
   if (rampTicks < 1) {
@@ -31,13 +26,10 @@ void driveDistance(float distanceCm) {
   unsigned long startTime = millis();
   unsigned long lastPrint = startTime;
 
-
   long previousL = enc_l.read();
   long previousR = enc_r.read();
 
-
   // Serial.println("time_ms,target_speed,actual_left,actual_right");
-
 
   resetPID();
 
@@ -332,6 +324,7 @@ void driveToXY(float x, float y) {
     return;
   }
 printPose();
+updateOdometry(); // prevents twitching motion
   float dx = x - robot_pose.x;
   float dy = y - robot_pose.y;
   float distance = sqrt(dx * dx + dy * dy);
@@ -347,7 +340,12 @@ printPose();
   Serial.print("Rotating ");
   Serial.print(degrees(turn));
   Serial.println(" degrees");
-  rotateCCW(round(degrees(turn)));
+  float turnDegrees = degrees(turn);
+
+  // Skip tiny heading corrections on short search moves.
+  if (distance > 25.0f || abs(turnDegrees) > 3.0f) {
+    rotateCCW(round(turnDegrees));
+  }
 
   driveDistance(distance);
   delay(500);

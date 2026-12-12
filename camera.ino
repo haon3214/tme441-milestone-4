@@ -62,21 +62,13 @@ int getObjCenterX(int obj_id) {
 *     -2 if other communication error
 */
 int rangeToTag(int tag_id) {
-  rangeAndHeadingToTag(tag_id);  //added so print statements would work
-  HUSKYLENSResult result;
+  TagPose pose = rangeAndHeadingToTag(tag_id);
 
-  if (!cam.request()) {
-    return -2;  // Communication error
+  if (pose.status != 1) {
+    return pose.status;
   }
 
-  while (cam.available()) {
-    result = cam.read();  // Check next available block
-    if (result.ID == tag_id) {
-      return (1615 / result.height) - 5.39;  // Based on experimental data
-    }
-  }
-
-  return -1;  // Object not found
+  return pose.range;
 }
 // AI Gen Code Below
 TagPose rangeAndHeadingToTag(int tag_id) {

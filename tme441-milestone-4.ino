@@ -19,9 +19,10 @@ HUSKYLENS cam;
 
 const int restAngle = 125;   // Bigger numbers lower the lift
 const int liftAngle = 25;    // Smaller numbers raise the lift
-const float rotations = 3.3; //3
+const float rotations = 3.5; //
 
 volatile bool swPressed = false;
+extern int numRemoved;  // Defined in blocks.ino (count of blocks removed)
 
 Stepper stm(2048, 22, 26, 24, 28);
 Servo svm;
@@ -52,56 +53,49 @@ int main() {
 
 initOdometry();
 
-//Drives to middle while looking for a tagged cube of any number
-int tagID = 9; //initilize to 0 then assing later
-int waypoint = 0; // starts at (0,0)
-
-
 //AI Gen code that drives corner to corner
-bool visitedBottomRight = false;
-bool visitedTopLeft = false;
+int waypoint = 0;
+int searchLeg = 0;
+
 
 while (true) {
-  if (!cam.request()) {
-    delay(100);
-    continue;  // Retry if the camera request fails
+  // Block identify: grab any block we haven't removed yet (blocks.ino)
+  int id = newTagInView();
+  if (id > 0) {
+    Serial.println("Block Found");
+    delay(500);
+
+    int removedBefore = numRemoved; //handles if block is lost
+    collectBlock(id);
+
+if (numRemoved == removedBefore) {
+  Serial.println("Retrying same tag");
+  delay(150);
+  collectBlock(id);
+}
+
+    if (numRemoved >= 4) break;
+    if (numRemoved > removedBefore) continue;
+}
+
+  // Go up the left lane, down the middle, then up the right.
+    // Each lane has six waypoints spaced 20 cm apart.
+    int lane = waypoint / 6;
+    int step = waypoint % 6;
+
+    int x = 30 + 45 * lane;
+    int y = (lane == 1) ? 125 - 20 * step : 25 + 20 * step;
+
+    driveToXY(x, y);
+    waypoint = (waypoint + 1) % 18;
+    delay(500);
   }
 
-  if (cam.available()) {
-    break;
-  }
-
-  if (waypoint < 115) {
-    waypoint = min(waypoint + 15, 115);
-    driveToXY(waypoint, waypoint);  // Diagonal to (115, 115)
-  } else if (!visitedBottomRight) {
-    driveToXY(115, 25);
-    visitedBottomRight = true;
-  } else if (!visitedTopLeft) {
-    driveToXY(25, 115);
-    visitedTopLeft = true;
-  } else {
-    driveToXY(0, 0);
-    waypoint = 0;
-    visitedBottomRight = false;
-    visitedTopLeft = false;
-  }
-
+returnHome();  // Back to (0, 0) facing the start heading (blocks.ino)
+while (true) {}
+  
   delay(500);
-}
- //drive using husky lens to stop 40 cm from block in navigation.ino
-if (driveToTag(tagID) == 1) {
-  Serial.println("Tag found, driving to block");
-  delay(500);
-  Serial.println("Driving to block using ultrasonic");
-  driveUltrasonic(); //drive to block using ultrasonic in liftgrab.ino
-  delay(500);
-  Serial.println("ultra done");
-}
-pickupBlock(); //pickup block using liftgrab.ino
-driveToXY(75, 5); //drive back to start using odometry in driving.ino
-dropBlock(); //drop block using liftgrab.ino
-}
+}// end of main
 
 //function to lift and grab a block using the stepper and servo motors
 void pickupBlock() {

@@ -32,7 +32,7 @@ int driveToTag(int tag_id) {
 }
 
 if (range > 40) {
-  driveDistance(range - 40);
+  driveDistance(range - 40); //stops 40cm away then uses ultrasonic to navigate
 }
   // driveWithCorrection(tag_id);  //AI function listed at bottom
   return 1; //tag found
@@ -54,11 +54,11 @@ int pointToTag(int tag_id) {
   unsigned long start_time = millis();
 
   const long searchSpeed = 300;
-  const long minTurnSpeed = 100;
+  const long minTurnSpeed = 150; //Increased to assist heading
   const float turnK = 25;
 
   resetPID();
-
+  int missedFrames = 0;
   while (millis() - start_time < 30000) {
     updateOdometry();  // Keep (x, y, theta) current
 
@@ -71,11 +71,23 @@ int pointToTag(int tag_id) {
       return -2;
     }
 
-    // Tag not found: continuously rotate
+    // Tag not found
     if (pose.status != 1) {
-      updatePID(-searchSpeed, searchSpeed, false);
-      continue;
-    }
+  motorHalt(LMOTOR);
+  motorHalt(RMOTOR);
+  resetPID();
+
+  if (++missedFrames > 35) {
+    Serial.println("Tag lost");
+    return -1;
+  }
+
+  delay(50);
+  continue;
+}
+
+missedFrames = 0;
+   
 
     // Tag centered within 3 degrees
     if (abs(pose.heading) <= 3) {

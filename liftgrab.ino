@@ -19,10 +19,10 @@ void driveUltrasonic() {
 void stepperMove(float rotations) {
   int steps = round(rotations * 2048);
 
-  stm.setSpeed(16);
+  stm.setSpeed(12);
   stm.step(steps);
 
-  delay(1000);
+  delay(100);
 }
 
 
@@ -41,7 +41,7 @@ void servoLift(int targetAngle) {
     delay(50);
   }
 
-  delay(1000);
+  delay(100);
 }
 
 /**
