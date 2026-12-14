@@ -1,11 +1,11 @@
 
 
 
-void driveDistance(float distanceCm) {
+int driveDistance(float distanceCm, bool scanForTags) {
   long target = lround(distanceCm * TICKS_PER_CM);
 
   if (target == 0) {
-    return;
+    return -1;
   }
 
   long targetTicks = abs(target);
@@ -13,7 +13,7 @@ void driveDistance(float distanceCm) {
 
   // Desired speeds in encoder ticks per second
   const long minSpeed = 500;
-  const long maxSpeed = 1500;
+  const long maxSpeed = 1250;
 
   // Each ramp covers 20% of the total distance
   long rampTicks = targetTicks / 5;
@@ -33,6 +33,8 @@ void driveDistance(float distanceCm) {
 
   resetPID();
 
+  int foundTag = -1;
+  unsigned long lastTagCheck = millis();
 
   while (true) {
     // Average encoder movement from the starting position
@@ -90,6 +92,23 @@ void driveDistance(float distanceCm) {
 
 
     updatePID(speed, speed, false);
+      if (scanForTags && millis() - lastTagCheck >= 100) {
+      lastTagCheck = millis();
+      foundTag = newTagInView();
+      //AI gen code to gracfully stop robot
+      if (foundTag > 0) {
+  const long brakeMs = 120;
+  const unsigned long brakeStart = millis();
+
+  for (long elapsed = 0; elapsed < brakeMs;
+       elapsed = millis() - brakeStart) {
+    long brakeSpeed = speed * (brakeMs - elapsed) / brakeMs;
+    updatePID(brakeSpeed, brakeSpeed, false);
+  }
+
+  break;
+}
+}
 
 
     // Record data approximately every 100 milliseconds
@@ -126,6 +145,8 @@ void driveDistance(float distanceCm) {
   motorHalt(LMOTOR);
   motorHalt(RMOTOR);
   resetPID();
+
+  return foundTag;
 }
 
 /* Rotate the robot by a specified angle.
@@ -317,11 +338,11 @@ void driveConstant(float distanceCm) {
 
 // AI Generated function to drive to a given (x,y) position using odometry
 
-void driveToXY(float x, float y) {
+int driveToXY(float x, float y, bool scanForTags) {
 
   if (x < 0 || x > 150 || y < 0 || y > 150) {
     Serial.println("Waypoint outside the 150 x 150 cm square");
-    return;
+    return -1;
   }
 printPose();
 updateOdometry(); // prevents twitching motion
@@ -347,9 +368,13 @@ printPose();
     rotateCCW(round(turnDegrees));
   }
 
-  driveDistance(distance);
+  int foundTag = driveDistance(distance, scanForTags);
+if (foundTag > 0) return foundTag;
+if (!scanForTags){
   delay(500);
+}
 printPose();
+return -1;
 }
 
 // Print current pose to the serial monitor

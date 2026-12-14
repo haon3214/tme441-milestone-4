@@ -1,18 +1,27 @@
 
 
-//Drive function that navigates the robot 
+//Drive function that navigates the robot using ultrasonic sensor
 void driveUltrasonic() {
-  Serial.println("Measuring distance");
-
+  Serial.println("Measuring ultrasonic distance");
   float distance = rangeToFind();
 
+  Serial.print("Filtered ultrasonic distance (cm): ");
   Serial.println(distance);
 
-  driveDistance(distance - 6); //drives and hits block
+  if (distance <= 0.0f) {
+    Serial.println("Starting 30 cm fallback");
+    driveDistance(30.0f);
+    Serial.println("Done with 30 cm fallback");
+  } else if (distance > 6.0f) {
+    Serial.print("Ultrasonic drive command (cm): ");
+    Serial.println(distance - 6.0f);
+    driveDistance(distance - 6.0f);
+    Serial.println("Done driving with ultrasonic");
+  } else {
+    Serial.println("Already within 12 cm");
+  }
 
-  Serial.println("Drive complete");
-
-  delay(1000);
+  delay(400);
 }
 //Negative values close the jaws
 //Positive values open the jaws
@@ -49,31 +58,28 @@ void servoLift(int targetAngle) {
  * @return Average distance in centimeters
  */
 float rangeToFind() {
-  float distances[10]; //changed from int to float for accuracy
+  float sum = 0.0f;
+  int validCount = 0;
 
   for (int i = 0; i < 10; i++) {
-    distances[i] = rangeToTarget();
+    float distance = rangeToTarget();
+    Serial.println(distance);
+
+    if (distance > 0.0f && distance <= 40.0f) {
+      sum += distance;
+      validCount++;
+    }
+
     delay(50);
   }
 
-  // Sort the measurements from smallest to largest
-  for (int i = 0; i < 10 - 1; i++) {
-    for (int j = i + 1; j < 10; j++) {
-      if (distances[j] < distances[i]) {
-        float temp = distances[i];
-        distances[i] = distances[j];
-        distances[j] = temp;
-      }
-    }
-  }
+  Serial.print("Accepted ultrasonic readings: ");
+  Serial.println(validCount);
 
-  // Exclude the minimum and maximum values, then average the remaining 8
-  float sum = 0;
-  for (int i = 1; i < 9; i++) {
-    sum += distances[i];
-  }
-  return sum / 8.0;
+  // A zero result triggers the 30 cm fallback in driveUltrasonic().
+  return validCount > 0 ? sum / validCount : 0.0f;
 }
+
 
 /*******************************************************************************
  * Helper functions

@@ -32,8 +32,17 @@ int driveToTag(int tag_id) {
 }
 
 if (range > 40) {
-  driveDistance(range - 40); //stops 40cm away then uses ultrasonic to navigate
+  Serial.print("Camera drive command (cm): ");
+  Serial.println(range - 30);
+
+  driveDistance(range - 30);
+
+  Serial.println("DONE driving with camera");
+} else {
+  Serial.println("Camera drive skipped: range is 40 cm or less");
 }
+delay(400);
+
   // driveWithCorrection(tag_id);  //AI function listed at bottom
   return 1; //tag found
 }
@@ -53,9 +62,9 @@ int pointToTag(int tag_id) {
 
   unsigned long start_time = millis();
 
-  const long searchSpeed = 300;
-  const long minTurnSpeed = 150; //Increased to assist heading
-  const float turnK = 25;
+  const long searchSpeed = 220; //lowered to reduce whiplash
+  const long minTurnSpeed = 120; //Increased to assist heading
+  const float turnK = 15;  //reduced from 35 to reduce whiplash
 
   resetPID();
   int missedFrames = 0;
@@ -77,7 +86,7 @@ int pointToTag(int tag_id) {
   motorHalt(RMOTOR);
   resetPID();
 
-  if (++missedFrames > 35) {
+  if (++missedFrames > 40) {
     Serial.println("Tag lost");
     return -1;
   }
@@ -89,8 +98,8 @@ int pointToTag(int tag_id) {
 missedFrames = 0;
    
 
-    // Tag centered within 3 degrees
-    if (abs(pose.heading) <= 3) {
+    // Tag centered within 2 degrees
+    if (abs(pose.heading) <= 2) {
       motorHalt(LMOTOR);
       motorHalt(RMOTOR);
       resetPID();

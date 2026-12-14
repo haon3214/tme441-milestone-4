@@ -27,6 +27,8 @@ extern int numRemoved;  // Defined in blocks.ino (count of blocks removed)
 Stepper stm(2048, 22, 26, 24, 28);
 Servo svm;
 
+int driveDistance(float distanceCm, bool scanForTags = false);
+int driveToXY(float x, float y, bool scanForTags = false);
 
 int main() {
   init();
@@ -53,18 +55,30 @@ int main() {
 
 initOdometry();
 
-//AI Gen code that drives corner to corner
+//AI Gen code that sweep the area in search of blocks and collects them until 4 blocks are collected
+int pendingTag = -1;  // ID of a tag we are currently trying to collect, or -1 if none
 int waypoint = 0;
-int searchLeg = 0;
+const int sweep[][2] = {
+  {30, 25},    // Start of left lane
+  {30, 125},   // Drive up the left lane
+  {75, 125},   // Cross to the middle lane
+  {75, 25},    // Drive down the middle lane
+  {120, 25},   // Cross to the right lane
+  {120, 125}   // Drive up the right lane
+};
+const int sweepCount = sizeof(sweep) / sizeof(sweep[0]);
 
 
 while (true) {
   // Block identify: grab any block we haven't removed yet (blocks.ino)
-  int id = newTagInView();
+  const bool foundWhileDriving = pendingTag > 0;
+  int id = foundWhileDriving ? pendingTag : newTagInView();
+  pendingTag = -1;
   if (id > 0) {
     Serial.println("Block Found");
+    if (!foundWhileDriving) {
     delay(500);
-
+  }
     int removedBefore = numRemoved; //handles if block is lost
     collectBlock(id);
 
@@ -75,23 +89,21 @@ if (numRemoved == removedBefore) {
 }
 
     if (numRemoved >= 4) break;
-    if (numRemoved > removedBefore) continue;
+    //if (numRemoved > removedBefore) continue; Uncomment for milestone 4 extra credit
 }
 
-  // Go up the left lane, down the middle, then up the right.
-    // Each lane has six waypoints spaced 20 cm apart.
-    int lane = waypoint / 6;
-    int step = waypoint % 6;
+  pendingTag = driveToXY(sweep[waypoint][0], sweep[waypoint][1], true);
 
-    int x = 30 + 45 * lane;
-    int y = (lane == 1) ? 125 - 20 * step : 25 + 20 * step;
-
-    driveToXY(x, y);
-    waypoint = (waypoint + 1) % 18;
-    delay(500);
+  if (pendingTag <= 0) {
+    waypoint++;
+if (waypoint >= sweepCount) {
+  Serial.println("Sweep complete. Returning home.");
+  break;
+}
   }
+}
+returnHome();
 
-returnHome();  // Back to (0, 0) facing the start heading (blocks.ino)
 while (true) {}
   
   delay(500);
