@@ -1,21 +1,17 @@
-/* camera.ino/* camera.ino
-*  Functions for communicating with the HuskyLens camera
-*
-*  @author Matthew Ford
-*/
+/*
+ * HuskyLens communication and April-tag measurements.
+ * Author: Matthew Ford
+ */
 
-/* A struct is a C++ data type that groups related variables together.
-*  Here, TagPose represents the status, range, and heading of a detected tag.
-*  You may delete this comment and replace it with your own.
-*/
 struct TagPose {
-  int status;  // 1 if tag is found, 0 if not found, -1 if error
-  int range;   // [cm] Range to tag
-  //int XCenter; // added to readjust the x center
-  int heading;  // [deg] Heading to tag relative to camera
+  int status;
+  int range;
+  int heading;
 };
+
 TagPose rangeAndHeadingToTag(int tag_id);
-// Print a HuskyLens result
+
+// Print a HuskyLens result.
 void printResult(HUSKYLENSResult result) {
   if (result.command == COMMAND_RETURN_BLOCK) {
     Serial.println(String() + F("Block:xCenter=") + result.xCenter + F(",yCenter=") + result.yCenter + F(",width=") + result.width + F(",height=") + result.height + F(",ID=") + result.ID);
@@ -26,41 +22,35 @@ void printResult(HUSKYLENSResult result) {
   }
 }
 
-/* Get the X coordinate of a specified object in the HuskyLens view.
-*
-*  This function requires HUSKLENS cam to be defined as a global variable.
-*
-*  @param obj_id ID of the target object
-*  @return
-*     x coordinate (between 0-360) of desired object, if found.
-*    -1 if object not found
-*    -2 if other communication error
-*/
+/**
+ * Get the X coordinate of an object in the HuskyLens view.
+ *
+ * @param obj_id Target object ID
+ * @return X coordinate from 0 to 360, -1 if not found, or -2 on camera error
+ */
 int getObjCenterX(int obj_id) {
   HUSKYLENSResult result;
 
   if (!cam.request()) {
-    return -2;  // Communication error
+    return -2;
   }
 
   while (cam.available()) {
-    result = cam.read();  // Check next available block
+    result = cam.read();
     if (result.ID == obj_id) {
       return result.xCenter;
     }
   }
 
-  return -1;  // Object not found
+  return -1;
 }
 
-/* Estimate distance to tag based on apparent size
-*
-*  @param tag_id ID of the desired tag
-*  @return
-*     Estimated distance to desired tag (cm), if found
-*     -1 if tag not found
-*     -2 if other communication error
-*/
+/**
+ * Estimate range to a tag from the tag's apparent height.
+ *
+ * @param tag_id Target tag ID
+ * @return Range in centimeters, -1 if not found, or -2 on camera error
+ */
 int rangeToTag(int tag_id) {
   TagPose pose = rangeAndHeadingToTag(tag_id);
 
@@ -70,7 +60,13 @@ int rangeToTag(int tag_id) {
 
   return pose.range;
 }
-// AI Gen Code Below
+
+/**
+ * Get a tag's range and heading from a HuskyLens result.
+ *
+ * @param tag_id Target tag ID
+ * @return Tag position, status, and camera error information
+ */
 TagPose rangeAndHeadingToTag(int tag_id) {
   TagPose pose = { -1, 0, 0 };
 
@@ -78,21 +74,18 @@ TagPose rangeAndHeadingToTag(int tag_id) {
     pose.status = -2;
     return pose;
   }
-  //AI Gen Code to obtain heading and range
-  //heading is calculated using (Xtag - 160)*.136 which was found experimentally
   while (cam.available()) {
     HUSKYLENSResult result = cam.read();
 
     if (result.ID == tag_id && result.height > 0) {
       pose.status = 1;
-      pose.range = (1615 / result.height) - 5.39;     //adjusted to 1508 using (Hnew/Hold)
-      pose.heading = (160 - result.xCenter) * 0.136;  // adjusted from .18 to .136 deg per pixle
+      pose.range = (1615 / result.height) - 5.39;
+      pose.heading = (160 - result.xCenter) * 0.136;
       Serial.print("Range: ");
       Serial.print(pose.range);
       Serial.print(" cm, Heading: ");
       Serial.println(pose.heading);
       return pose;
-      delay(3000);
     }
   }
 

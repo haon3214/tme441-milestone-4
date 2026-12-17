@@ -1,12 +1,9 @@
-/* TME 441
- * Milestone 4
+/*
+ * TME 441 - Milestone 4
+ * Autonomous block collection robot.
  *
- * This template includes example code to test your stepper and servo motors.
- * Once you are done testing, you should create your own Arduino sketch and
- * import the rest of your reusable code (motor_control.h and other *.ino files).
- *
- * @author Noah, Sarah and Nick
- * @version 2026
+ * Authors: Noah, Sarah, and Nick
+ * Version: 2026
  */
 
 #include <Stepper.h>
@@ -17,12 +14,12 @@
 
 HUSKYLENS cam;
 
-const int restAngle = 125;   // Bigger numbers lower the lift
-const int liftAngle = 25;    // Smaller numbers raise the lift
-const float rotations = 3.5; //
+const int restAngle = 125;
+const int liftAngle = 25;
+const float rotations = 3.5;
 
 volatile bool swPressed = false;
-extern int numRemoved;  // Defined in blocks.ino (count of blocks removed)
+extern int numRemoved;
 
 Stepper stm(2048, 22, 26, 24, 28);
 Servo svm;
@@ -34,9 +31,9 @@ int main() {
   init();
   initMotors();
   Serial.begin(115200);
-  Serial3.begin(9600);  // HuskyLens
+  Serial3.begin(9600);
   delay(2000);
-    Serial3.begin(9600);
+  Serial3.begin(9600);
   delay(2000);
 
   if (!cam.begin(Serial3)) {
@@ -53,72 +50,85 @@ int main() {
   cam.writeAlgorithm(ALGORITHM_TAG_RECOGNITION);
   delay(1000);
 
-initOdometry();
+  initOdometry();
 
-//AI Gen code that sweep the area in search of blocks and collects them until 4 blocks are collected
-int pendingTag = -1;  // ID of a tag we are currently trying to collect, or -1 if none
-int waypoint = 0;
-const int sweep[][2] = {
-  {30, 25},    // Start of left lane
-  {30, 125},   // Drive up the left lane
-  {75, 125},   // Cross to the middle lane
-  {75, 25},    // Drive down the middle lane
-  {120, 25},   // Cross to the right lane
-  {120, 125}   // Drive up the right lane
-};
-const int sweepCount = sizeof(sweep) / sizeof(sweep[0]);
+  int pendingTag = -1;
+  int waypoint = 0;
+  const int sweep[][2] = {
+    {30, 25},
+    {30, 125},
+    {75, 125},
+    {75, 25},
+    {120, 25},
+    {120, 125}
+  };
+  const int sweepCount = sizeof(sweep) / sizeof(sweep[0]);
 
+  while (true) {
+    const bool foundWhileDriving = pendingTag > 0;
+    int id = foundWhileDriving ? pendingTag : newTagInView();
+    pendingTag = -1;
 
-while (true) {
-  // Block identify: grab any block we haven't removed yet (blocks.ino)
-  const bool foundWhileDriving = pendingTag > 0;
-  int id = foundWhileDriving ? pendingTag : newTagInView();
-  pendingTag = -1;
-  if (id > 0) {
-    Serial.println("Block Found");
-    if (!foundWhileDriving) {
-    delay(500);
+    if (id > 0) {
+      Serial.println("Block Found");
+
+      if (!foundWhileDriving) {
+        delay(500);
+      }
+
+      int removedBefore = numRemoved;
+      collectBlock(id);
+
+      if (numRemoved == removedBefore) {
+        Serial.println("Retrying same tag");
+        delay(150);
+        collectBlock(id);
+      }
+
+      if (numRemoved >= 4) {
+        break;
+      }
+    }
+
+    pendingTag = driveToXY(
+      sweep[waypoint][0],
+      sweep[waypoint][1],
+      true
+    );
+
+    if (pendingTag <= 0) {
+      waypoint++;
+
+      if (waypoint >= sweepCount) {
+        Serial.println("Sweep complete. Returning home.");
+        break;
+      }
+    }
   }
-    int removedBefore = numRemoved; //handles if block is lost
-    collectBlock(id);
 
-if (numRemoved == removedBefore) {
-  Serial.println("Retrying same tag");
-  delay(150);
-  collectBlock(id);
-}
+  returnHome();
 
-    if (numRemoved >= 4) break;
-    //if (numRemoved > removedBefore) continue; Uncomment for milestone 4 extra credit
-}
+  while (true) {}
 
-  pendingTag = driveToXY(sweep[waypoint][0], sweep[waypoint][1], true);
-
-  if (pendingTag <= 0) {
-    waypoint++;
-if (waypoint >= sweepCount) {
-  Serial.println("Sweep complete. Returning home.");
-  break;
-}
-  }
-}
-returnHome();
-
-while (true) {}
-  
   delay(500);
-}// end of main
+}
 
-//function to lift and grab a block using the stepper and servo motors
+/**
+ * Clamp and raise a detected block.
+ */
 void pickupBlock() {
   servoLift(restAngle);
-  stepperMove(-rotations);  // Clamp the block
+  stepperMove(-rotations);
   delay(500);
-  servoLift(liftAngle);     // Lift the block
+  servoLift(liftAngle);
   delay(500);
 }
+
+/**
+ * Release a block and lower the lift.
+ */
 void dropBlock() {
-  stepperMove(rotations);   // Release the block
+  stepperMove(rotations);
   delay(500);
-  servoLift(restAngle);     // Lower the lift
+  servoLift(restAngle);
 }

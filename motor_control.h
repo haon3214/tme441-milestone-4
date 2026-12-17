@@ -4,11 +4,15 @@
 #include <Arduino.h>
 #include <Encoder.h>
 
+/*
+ * Motor configuration, PID control, and odometry helpers.
+ */
+
 struct RobotPose {
-  float x;      // Position [cm]
-  float y;      // Position [cm]
-  float theta;  // Heading [rad], positive counterclockwise
-  float s;      // Signed distance traveled [cm]
+  float x;
+  float y;
+  float theta;
+  float s;
 };
 
 RobotPose robot_pose = {0, 0, 0, 0};
@@ -38,7 +42,7 @@ const float K_I = 0.005;
 const float K_D = 0.0;
 const long max_err_i = 255 / K_I;
 
-// Encoder pin order from your latest sketch.
+// Left and right wheel encoders.
 Encoder enc_l(2, 3);
 Encoder enc_r(18, 19);
 
@@ -51,10 +55,11 @@ long err_int_r = 0;
 long last_speed_l = 0;
 long last_speed_r = 0;
 
-// Separate encoder baselines keep PID resets from discarding pose updates.
+// Encoder baselines maintained separately from PID speed baselines.
 long odo_last_l = 0;
 long odo_last_r = 0;
 
+// Configure the motor controller pins.
 void initMotors() {
   pinMode(LMOTOR_DIR_A, OUTPUT);
   pinMode(LMOTOR_DIR_B, OUTPUT);
@@ -65,6 +70,7 @@ void initMotors() {
   pinMode(RMOTOR_SPD, OUTPUT);
 }
 
+// Set motor direction and PWM output.
 void motorOn(int motor, int speed) {
   if (motor == LMOTOR) {
     digitalWrite(LMOTOR_DIR_A, speed > 0);
@@ -77,6 +83,7 @@ void motorOn(int motor, int speed) {
   }
 }
 
+// Release a motor's output.
 void motorHalt(int motor) {
   if (motor == LMOTOR) {
     digitalWrite(LMOTOR_DIR_A, LOW);
@@ -89,6 +96,7 @@ void motorHalt(int motor) {
   }
 }
 
+// Reset PID integrators and encoder speed baselines.
 void resetPID() {
   last_speed_l = 0;
   last_speed_r = 0;
@@ -99,6 +107,7 @@ void resetPID() {
   last_pid_time = millis();
 }
 
+// Reset robot position and odometry baselines.
 void initOdometry() {
   robot_pose = {0, 0, 0, 0};
   odo_last_l = enc_l.read();
@@ -106,6 +115,7 @@ void initOdometry() {
   resetPID();
 }
 
+// Update pose using encoder counts for both wheels.
 void updateOdometry(long current_l, long current_r) {
   float left_cm = (current_l - odo_last_l) / TICKS_PER_CM;
   float right_cm = (current_r - odo_last_r) / TICKS_PER_CM;
@@ -122,10 +132,12 @@ void updateOdometry(long current_l, long current_r) {
   robot_pose.s += distance_cm;
 }
 
+// Update pose using the latest encoder readings.
 void updateOdometry() {
   updateOdometry(enc_l.read(), enc_r.read());
 }
 
+// Run one PID update and optionally report speed and position data.
 void updatePID(long speed_l, long speed_r, bool report) {
   unsigned long now = millis();
   unsigned long elapsed_ms = now - last_pid_time;

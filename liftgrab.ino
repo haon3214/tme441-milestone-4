@@ -1,6 +1,9 @@
 
+/*
+ * Lift, grab, and ultrasonic sensing routines.
+ */
 
-//Drive function that navigates the robot using ultrasonic sensor
+// Approach the target using the ultrasonic sensor.
 void driveUltrasonic() {
   Serial.println("Measuring ultrasonic distance");
   float distance = rangeToFind();
@@ -23,8 +26,7 @@ void driveUltrasonic() {
 
   delay(400);
 }
-//Negative values close the jaws
-//Positive values open the jaws
+// Negative rotations close the jaws; positive rotations open them.
 void stepperMove(float rotations) {
   int steps = round(rotations * 2048);
 
@@ -34,8 +36,7 @@ void stepperMove(float rotations) {
   delay(100);
 }
 
-
-//Lifts the jaws using the servo motor
+// Move the lift servo gradually to the target angle.
 void servoLift(int targetAngle) {
   int currentAngle = svm.read();
 
@@ -54,8 +55,9 @@ void servoLift(int targetAngle) {
 }
 
 /**
- * Take 10 range measurements and return the average without the lowest and highest values.
- * @return Average distance in centimeters
+ * Take multiple ultrasonic measurements and return the average valid range.
+ *
+ * @return Average distance in centimeters, or 0 if no valid reading is obtained
  */
 float rangeToFind() {
   float sum = 0.0f;
@@ -76,62 +78,51 @@ float rangeToFind() {
   Serial.print("Accepted ultrasonic readings: ");
   Serial.println(validCount);
 
-  // A zero result triggers the 30 cm fallback in driveUltrasonic().
   return validCount > 0 ? sum / validCount : 0.0f;
 }
 
-
-/*******************************************************************************
- * Helper functions
- *******************************************************************************/
 /**
- * Home a stepper motor by rotating until the limit switch is triggered,
- * then backing off slightly to release the switch and establish a known start position.
- * 
- * @param s1 The stepper motor object to home
- * @param SWITCH_PIN The pin number connected to the limit switch
+ * Rotate a stepper until its limit switch triggers, then release the switch.
+ *
+ * @param s1 Stepper motor to home
+ * @param SWITCH_PIN Limit-switch pin
  */
 void findStepperHome(Stepper s1, int SWITCH_PIN) {
+  s1.setSpeed(10);
 
-  s1.setSpeed(10);  // Set speed to 10 RPM
-
-  // Initialize the limit switch
   pinMode(SWITCH_PIN, INPUT_PULLUP);
   attachInterrupt(digitalPinToInterrupt(SWITCH_PIN), toggleSwitch, FALLING);
 
   while (!swPressed) {
-    s1.step(5);  // Rotate by a small increment
+    s1.step(5);
   }
 
-  s1.step(-10);  // Reverse a small amount to unpress the switch
-
-  // Detach the interrupt to prevent further triggering
+  s1.step(-10);
   detachInterrupt(digitalPinToInterrupt(SWITCH_PIN));
 }
 
-// Interrupt to toggle limit switch
+// Set the limit-switch state when the interrupt occurs.
 void toggleSwitch() {
   swPressed = true;
 }
 
 /**
- * Measure range to target with ultrasonic sensor
- * @return Range to target in centimeters
+ * Measure range to the target with the ultrasonic sensor.
+ *
+ * @return Range in centimeters
  */
-float rangeToTarget() { //changed to float
-  const int TRIG = 47;  // Purple Wire Pin connected to the ultrasonic sensor TRIG
-  const int ECHO = 45;  // Pin connected to the ultrasonic sensor ECHO
+float rangeToTarget() {
+  const int TRIG = 47;
+  const int ECHO = 45;
 
   pinMode(TRIG, OUTPUT);
   pinMode(ECHO, INPUT);
 
-  // Send trigger pulse
   digitalWrite(TRIG, HIGH);
   delayMicroseconds(15);
   digitalWrite(TRIG, LOW);
 
-  // Measure echo pulse
   long dt = pulseIn(ECHO, HIGH);
 
-  return dt / 58;  // Estimate range to target
+  return dt / 58;
 }
